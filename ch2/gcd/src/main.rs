@@ -18,6 +18,35 @@ fn test_gcd() {
     assert_eq!(gcd(0, 0), 0);
 }
 
+fn gcd_many(numbers: &[u64]) -> u64 {
+    let mut d = numbers[0];
+    for m in &numbers[1..] {
+        d = gcd(d, *m);
+    }
+    d
+}
+
+#[test]
+fn test_gcd_many() {
+    assert_eq!(gcd_many(&[12, 18, 24]), 6);
+    assert_eq!(gcd_many(&[25, 85]), 5);
+}
+
+use std::env;
+use std::str::FromStr;
+
 fn main() {
-    println!("Hello, world!");
+    let mut numbers = Vec::new();
+    for arg in env::args().skip(1) {
+        numbers.push(u64::from_str(&arg).expect("error parsing argument"));
+    }
+
+    if numbers.len() == 0 {
+        eprintln!("Usage: gcd NUMBER ...");
+        std::process::exit(1);
+    }
+
+    let d = gcd_many(&numbers);
+
+    println!("The greatest common divsor of {numbers:?} is {d}");
 }
