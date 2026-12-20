@@ -43,7 +43,7 @@ use std::str::FromStr;
 // provided.
 //
 // Invariant: len(get_numbers(args)) == len(args) - 1
-fn get_numbers(args: env::Args) -> Result<Vec<u64>, String> {
+fn get_numbers(args: impl Iterator<Item = String>) -> Result<Vec<u64>, String> {
     let mut numbers = Vec::new();
 
     for arg in args.skip(1) {
@@ -54,6 +54,39 @@ fn get_numbers(args: env::Args) -> Result<Vec<u64>, String> {
         return Err("Usage: gcd NUMBER ...".to_string());
     }
     Ok(numbers)
+}
+
+#[test]
+fn test_get_numbers_skips_program_name_and_preserves_order() {
+    let args = ["gcd", "24", "12", "24", "18"].map(String::from);
+    assert_eq!(get_numbers(args.into_iter()), Ok(vec![24, 12, 24, 18]));
+}
+
+#[test]
+fn test_get_numbers_accepts_u64_boundaries() {
+    let args = ["gcd", "0", "18446744073709551615"].map(String::from);
+    assert_eq!(get_numbers(args.into_iter()), Ok(vec![0, u64::MAX]));
+}
+
+#[test]
+fn test_get_numbers_requires_numbers() {
+    for args in [vec![], vec![String::from("gcd")]] {
+        assert_eq!(
+            get_numbers(args.into_iter()),
+            Err(String::from("Usage: gcd NUMBER ..."))
+        );
+    }
+}
+
+#[test]
+fn test_get_numbers_rejects_invalid_numbers() {
+    for invalid in ["abc", "-1", "1.5", "", "18446744073709551616"] {
+        let args = ["gcd", "12", invalid, "18"].map(String::from);
+        let message = get_numbers(args.into_iter()).unwrap_err();
+        let prefix = format!("Invalid number '{invalid}': ");
+        assert!(message.starts_with(&prefix), "{message}");
+        assert!(message.len() > prefix.len(), "{message}");
+    }
 }
 
 fn main() {
