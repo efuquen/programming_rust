@@ -1,0 +1,6 @@
+[tools]
+"github:verus-lang/verus" = "latest"
+
+[tasks.verify]
+description = "Formally verify the GCD implementation"
+run = "cargo verus verify"

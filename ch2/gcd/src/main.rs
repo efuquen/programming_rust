@@ -1,14 +1,82 @@
+use vstd::prelude::*;
+
+verus! {
+
+spec fn multiple(d: int, k: int) -> int {
+    d * k
+}
+
+spec fn divides(d: int, n: int) -> bool {
+    exists |k: int| n == #[trigger] multiple(d, k)
+}
+
+proof fn euclid_step(d: int, x: int, y: int)
+    requires y > 0, divides(d, y),
+    ensures divides(d, x) <==> divides(d, x % y),
+{
+    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(x, y);
+    let q = x / y;
+    let r = x % y;
+    let factor = choose |k: int| y == #[trigger] multiple(d, k);
+    if divides(d, x) {
+        let coeff = choose |k: int| x == #[trigger] multiple(d, k);
+        assert(d * (coeff - factor * q) == d * coeff - (d * factor) * q)
+            by (nonlinear_arith);
+        assert(multiple(d, coeff - factor * q) == r);
+    }
+    if divides(d, r) {
+        let coeff = choose |k: int| r == #[trigger] multiple(d, k);
+        assert(d * (coeff + factor * q) == d * coeff + (d * factor) * q)
+            by (nonlinear_arith);
+        assert(multiple(d, coeff + factor * q) == x);
+    }
+}
+
+spec fn is_gcd(a: int, b: int, d: int) -> bool {
+    &&& d >= 0
+    &&& divides(d, a)
+    &&& divides(d, b)
+    &&& forall |k: int|
+        (divides(k, a) && divides(k, b))
+            ==> divides(k, d)
+}
+
 // Takes two numbers, n and m, and returns the greatest common divisor.
 // If both numbers are zero, returns zero.
-fn gcd(mut n: u64, mut m: u64) -> u64 {
+fn gcd(a: u64, b: u64) -> (result: u64)
+    ensures
+        is_gcd(a as int, b as int, result as int),
+{
+    let mut n = a;
+    let mut m = b;
     // Continue until the remainder is zero.
-    while m != 0 {
+    while m != 0
+        invariant
+            forall |k: int|
+                (divides(k, a as int) && divides(k, b as int))
+                <==>
+                (divides(k, n as int) && divides(k, m as int)),
+        decreases m,
+    {
         let remainder = n % m;
+        proof {
+            assert forall |k: int| #[trigger] divides(k, m as int) implies
+                (divides(k, n as int) <==> divides(k, remainder as int)) by {
+                euclid_step(k, n as int, m as int);
+            }
+        }
         n = m;
         m = remainder;
     }
     // n now holds the greatest common divisor.
+    proof {
+        assert(multiple(n as int, 1) == n as int);
+        assert(multiple(n as int, 0) == 0);
+        assert(divides(n as int, n as int));
+        assert(divides(n as int, 0));
+    }
     n
+}
 }
 
 #[test]
