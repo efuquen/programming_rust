@@ -77,7 +77,6 @@ fn gcd(a: u64, b: u64) -> (result: u64)
     }
     n
 }
-}
 
 #[test]
 fn test_gcd() {
@@ -86,13 +85,87 @@ fn test_gcd() {
     assert_eq!(gcd(0, 0), 0);
 }
 
-// Returns the greatest common divisor of a list of u64 numbers.
-fn gcd_many(numbers: &[u64]) -> u64 {
-    let mut d = numbers[0];
-    for m in &numbers[1..] {
-        d = gcd(d, *m);
+spec fn divides_all(d: int, numbers: Seq<u64>) -> bool {
+    forall |i: int| 0 <= i < numbers.len()
+        ==> divides(d, (#[trigger] numbers[i]) as int)
+}
+
+spec fn is_gcd_many(numbers: Seq<u64>, d: int) -> bool {
+    &&& d >= 0
+    &&& divides_all(d, numbers)
+    &&& forall |k: int|
+        divides_all(k, numbers) ==> divides(k, d)
+}
+
+proof fn divides_transitive(first: int, middle: int, last: int)
+    requires divides(first, middle), divides(middle, last),
+    ensures divides(first, last),
+{
+    let left = choose |factor: int| middle == #[trigger] multiple(first, factor);
+    let right = choose |factor: int| last == #[trigger] multiple(middle, factor);
+    assert(first * (left * right) == (first * left) * right) by (nonlinear_arith);
+    assert(multiple(first, left * right) == last);
+}
+
+proof fn extend_gcd(values: Seq<u64>, index: int, previous: int, next: int)
+    requires
+        0 <= index < values.len(),
+        is_gcd_many(values.take(index), previous),
+        is_gcd(previous, values[index] as int, next),
+    ensures is_gcd_many(values.take(index + 1), next),
+{
+    let prefix = values.take(index);
+    let extended = values.take(index + 1);
+    assert forall |pos: int| 0 <= pos < extended.len() implies
+        divides(next, (#[trigger] extended[pos]) as int) by {
+        if pos < index {
+            assert(prefix[pos] == extended[pos]);
+            divides_transitive(next, previous, prefix[pos] as int);
+        }
     }
+    assert forall |factor: int| #[trigger] divides_all(factor, extended) implies
+        divides(factor, next) by {
+        assert forall |pos: int| 0 <= pos < prefix.len() implies
+            divides(factor, (#[trigger] prefix[pos]) as int) by {
+            assert(prefix[pos] == extended[pos]);
+        }
+        assert(divides_all(factor, prefix));
+        assert(divides(factor, previous));
+        assert(extended[index] == values[index]);
+    }
+}
+
+// Returns the greatest common divisor of a list of u64 numbers.
+fn gcd_many(numbers: &[u64]) -> (result: u64)
+    requires
+        numbers.len() > 0,
+    ensures
+        is_gcd_many(numbers@, result as int),
+{
+    let mut d = numbers[0];
+    let mut i = 1;
+    proof {
+        assert(multiple(d as int, 1) == d as int);
+        assert(divides(d as int, d as int));
+        assert(numbers@.take(1)[0] == d);
+    }
+
+    while i < numbers.len()
+        invariant
+            1 <= i <= numbers.len(),
+            is_gcd_many(numbers@.take(i as int), d as int),
+        decreases numbers.len() - i,
+    {
+        let next = gcd(d, numbers[i]);
+        proof {
+            extend_gcd(numbers@, i as int, d as int, next as int);
+        }
+        d = next;
+        i += 1;
+    }
+    assert(numbers@.take(i as int) =~= numbers@);
     d
+}
 }
 
 #[test]
